@@ -15,7 +15,7 @@ The bot role must be above roles it needs to moderate. Keep `.env` private and n
 
 ## Link policy
 
-Only these exact hostnames are accepted: `open.vira.wtf`, `link.vira.wtf`, and `vira.wtf`. HTTP and HTTPS URLs are accepted. The server's own invite (`discord.gg/viramusic`, set in `ALLOWED_INVITE_CODES`) is also allowed. Subdomains, lookalikes, IP addresses, other invite links, and other domains are removed. If a message contains both allowed and blocked links, the whole message is removed. Members with Administrator or Manage Server are not filtered, so owners and admins can post announcements. Everyone else, other staff included, is.
+Only these exact hostnames are accepted: `open.vira.wtf`, `link.vira.wtf`, and `vira.wtf`. HTTP and HTTPS URLs are accepted. The server's own invite (`discord.gg/viramusic`, set in `ALLOWED_INVITE_CODES`) is also allowed. GIF links from Klipy, Tenor and Giphy are allowed, and so are `.gif` files on Discord’s own file hosts (other file types there are not). Other subdomains, lookalikes, IP addresses, other invite links, and other domains are removed. If a message contains both allowed and blocked links, the whole message is removed. Members with Administrator or Manage Server are not filtered, so owners and admins can post announcements. Everyone else, other staff included, is.
 
 ## Commands
 

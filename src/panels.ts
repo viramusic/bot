@@ -123,7 +123,7 @@ async function buildPanels(guild: Guild): Promise<Record<string, MessageCreateOp
     rules: panel("📜 Server rules", [
       "**1. Be respectful.** No harassment, hate speech, slurs or personal attacks.",
       "**2. No spam.** No flooding, mass pings or unsolicited ads, in chat or in DMs.",
-      "**3. Links.** Only Vira links (vira.wtf, open.vira.wtf, link.vira.wtf) are allowed. Others are removed automatically.",
+      "**3. Links.** Only Vira links (vira.wtf, open.vira.wtf, link.vira.wtf) and GIFs are allowed. Others are removed automatically.",
       "**4. Keep it safe for work.** No NSFW, gore or shocking content.",
       "**5. Use the right channel.** Bugs and questions go in " + `${mention(guild, "help")} or a ticket, ideas in ${mention(guild, "app-suggestions")}.`,
       "**6. No piracy or cheating tools.** Don’t share cracked software or ways to abuse Vira or other services.",

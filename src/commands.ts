@@ -69,7 +69,7 @@ export async function handleCommand(interaction: ChatInputCommandInteraction): P
 
   if (command === "vira" && subcommand === "links") {
     await interaction.reply({
-      content: `Allowed link hosts (exact matches only): ${ALLOWED_LINK_HOSTS.map((host) => `\`${host}\``).join(", ")}. Subdomains and other domains are removed.`,
+      content: `Allowed link hosts (exact matches only): ${ALLOWED_LINK_HOSTS.map((host) => `\`${host}\``).join(", ")}. GIFs from Klipy, Tenor, Giphy and Discord are allowed too. Other links are removed.`,
       ephemeral: true,
     });
     return;

@@ -21,18 +21,29 @@ function isOwnInvite(candidate: string, host: string): boolean {
   return Boolean(match && allowedInvites.has(match[1].toLowerCase()));
 }
 
+/** GIF sites, subdomains included. Discord's GIF picker posts these links (Klipy now, Tenor and Giphy before). */
+const GIF_SITES = ["klipy.com", "tenor.com", "giphy.com"];
+/** Discord's own file hosts. Anyone can upload any file there, so only .gif links are allowed. */
+const DISCORD_FILE_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net", "images-ext-1.discordapp.net", "images-ext-2.discordapp.net"]);
+
+function isGif(url: URL, host: string): boolean {
+  if (GIF_SITES.some((site) => host === site || host.endsWith(`.${site}`))) return true;
+  return DISCORD_FILE_HOSTS.has(host) && /\.gif$/i.test(url.pathname);
+}
+
 // Match explicit schemes and bare domains, including markdown destinations and
 // Discord's <https://...> form. Punctuation is trimmed before URL parsing.
 const LINK_CANDIDATE = /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)[^\s<>"'`]+|(?<![@\w])(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s<>"'`]*)?|(?<![@\w])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:\/[^\s<>"'`]*)?/gi;
 const TRAILING_PUNCTUATION = /[.,!?;:)}\]>]+$/;
 
-function hostnameOf(candidate: string): string | null {
+function parseLink(candidate: string): { url: URL; host: string } | null {
   const cleaned = candidate.replace(TRAILING_PUNCTUATION, "");
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(cleaned)
     ? cleaned
     : `https://${cleaned}`;
   try {
-    return new URL(withScheme).hostname.toLowerCase().replace(/\.$/, "");
+    const url = new URL(withScheme);
+    return { url, host: url.hostname.toLowerCase().replace(/\.$/, "") };
   } catch {
     return null;
   }
@@ -46,12 +57,14 @@ export interface LinkCheck {
 export function checkLinks(text: string): LinkCheck {
   const candidates = text.match(LINK_CANDIDATE) ?? [];
   const links = candidates
-    .map((candidate) => ({ candidate, host: hostnameOf(candidate) }))
-    .filter((link): link is { candidate: string; host: string } => link.host !== null);
+    .flatMap((candidate) => {
+      const link = parseLink(candidate);
+      return link ? [{ candidate, ...link }] : [];
+    });
   return {
     hasLinks: links.length > 0,
     blockedHosts: [...new Set(links
-      .filter(({ candidate, host }) => !allowed.has(host) && !isOwnInvite(candidate, host))
+      .filter(({ candidate, url, host }) => !allowed.has(host) && !isOwnInvite(candidate, host) && !isGif(url, host))
       .map(({ host }) => host))],
   };
 }
