@@ -8,6 +8,7 @@ import {
   type Message,
 } from "discord.js";
 import { handleCommand } from "./commands.js";
+import { handleHoneypot } from "./honeypot.js";
 import { ALLOWED_LINK_HOSTS, checkLinks } from "./links.js";
 import { postLog, quote, registerLogs, who } from "./logs.js";
 import { PING_PREFIX, togglePing } from "./panels.js";
@@ -62,6 +63,12 @@ registerLogs(client);
 
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot) return;
+  // Before the link filter, which would only delete a spam link and let the account stay.
+  const caught = await handleHoneypot(message).catch((error) => {
+    console.error("Honeypot failed:", error);
+    return true;
+  });
+  if (caught) return;
   // Server admins post announcements with invites and links; only they skip the filter.
   const perms = message.member?.permissions;
   const skipFilter = perms?.has(PermissionFlagsBits.Administrator) || perms?.has(PermissionFlagsBits.ManageGuild);
