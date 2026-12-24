@@ -125,7 +125,7 @@ async function buildPanels(guild: Guild): Promise<Record<string, MessageCreateOp
       "**2. No spam.** No flooding, mass pings or unsolicited ads, in chat or in DMs.",
       "**3. Links.** Only Vira links (vira.wtf, open.vira.wtf, link.vira.wtf) and GIFs are allowed. Others are removed automatically.",
       "**4. Keep it safe for work.** No NSFW, gore or shocking content.",
-      "**5. Use the right channel.** Bugs and questions go in " + `${mention(guild, "help")} or a ticket, ideas in ${mention(guild, "app-suggestions")}.`,
+      "**5. Use the right channel.** Bugs go in " + `${mention(guild, "report-bugs")}, questions in ${mention(guild, "help")} or a ticket, ideas in ${mention(guild, "app-suggestions")}.`,
       "**6. No piracy or cheating tools.** Don’t share cracked software or ways to abuse Vira or other services.",
       "**7. Follow Discord’s rules.** [Terms](https://discord.com/terms) and [Community Guidelines](https://discord.com/guidelines) apply here.",
       "**8. Staff have the final say.** Disagree with a decision? Open a ticket instead of arguing in chat.",

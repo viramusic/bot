@@ -40,7 +40,9 @@ Moderation commands need the matching Discord permission and check the role hier
 
 A normal message in #app-suggestions or #server-suggestions is replaced by a card with 👍/👎 buttons, a status and a discussion thread. Everyone gets one vote; pressing the same button again removes it. **Manage** lets staff (Support and up, or Manage Server) set the status with an optional reason, which is DMed to the author. Staff and the author can also delete the suggestion there. Saved in `data/suggestions.json`.
 
-The bot needs **Manage Messages**, **Attach Files** and **Create Public Threads** in both channels.
+Bug reports work the same way in #report-bugs, with a single **Me too** button, their own numbering and these statuses: Open, Confirmed, Being fixed, Needs more info, Fixed, Not a bug.
+
+The bot needs **Manage Messages**, **Attach Files** and **Create Public Threads** in all three channels.
 
 ## Git log
 

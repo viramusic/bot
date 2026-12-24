@@ -73,6 +73,7 @@ const CHANNEL_LAYOUT: { category: string; emoji: string; channels: ChannelSpec[]
     category: "SUPPORT", emoji: "🛠️", channels: [
       { name: "tickets", emoji: "🎫", readOnly: true },
       { name: "help", emoji: "❓" },
+      { name: "report-bugs", emoji: "🐞" },
       { name: "faq", emoji: "📚", readOnly: true },
       { name: "staff-list", emoji: "🛡️", readOnly: true },
     ],

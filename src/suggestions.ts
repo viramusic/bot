@@ -32,8 +32,8 @@ import { findChannel } from "./setup.js";
 import { STAFF_ROLE_NAMES } from "./tickets.js";
 
 /**
- * A normal message in a suggestion channel is replaced by a card with vote buttons, a status
- * and a discussion thread. Saved in data/suggestions.json, so votes survive restarts.
+ * A normal message in a suggestion or bug channel is replaced by a card with vote buttons, a status
+ * and a discussion thread. Bugs work the same, with their own statuses and one "Me too" button. Saved in data/suggestions.json, so votes survive restarts.
  */
 
 export const SUGGESTION_PREFIX = "vira-sug-";
@@ -47,19 +47,44 @@ const ID = {
   reason: `${SUGGESTION_PREFIX}reason-`, // reason-<status>-<message ID>
 };
 
-const CHANNELS = ["app-suggestions", "server-suggestions"];
 const FILE = fileURLToPath(new URL("../data/suggestions.json", import.meta.url));
 /** Discord allows 4000 characters on one card; this leaves room for the title, status and reason. */
 const MAX_TEXT = 3000;
 
 const STATUSES = {
   open: { label: "Open", emoji: "🟡", color: 0xf5c542, closed: false },
+  // Suggestions
   planned: { label: "Planned", emoji: "🔵", color: 0x3f72ec, closed: false },
   progress: { label: "In progress", emoji: "🟠", color: 0xff8a3d, closed: false },
   done: { label: "Done", emoji: "🟢", color: 0x12cfa0, closed: true },
   declined: { label: "Declined", emoji: "🔴", color: 0xef4560, closed: true },
+  // Bugs
+  confirmed: { label: "Confirmed", emoji: "🔵", color: 0x3f72ec, closed: false },
+  fixing: { label: "Being fixed", emoji: "🟠", color: 0xff8a3d, closed: false },
+  info: { label: "Needs more info", emoji: "🟣", color: 0xc45bd0, closed: false },
+  fixed: { label: "Fixed", emoji: "🟢", color: 0x12cfa0, closed: true },
+  notbug: { label: "Not a bug", emoji: "⚪", color: 0x7f8c9d, closed: true },
 } as const;
 type Status = keyof typeof STATUSES;
+
+interface Kind {
+  channels: string[];
+  emoji: string;
+  title: string;
+  noun: string;
+  statuses: Status[];
+}
+const KINDS = {
+  suggestion: {
+    channels: ["app-suggestions", "server-suggestions"], emoji: "💡", title: "Suggestion", noun: "suggestion",
+    statuses: ["open", "planned", "progress", "done", "declined"],
+  },
+  bug: {
+    channels: ["report-bugs"], emoji: "🐞", title: "Bug", noun: "bug report",
+    statuses: ["open", "confirmed", "fixing", "info", "fixed", "notbug"],
+  },
+} satisfies Record<string, Kind>;
+type KindId = keyof typeof KINDS;
 
 interface SuggestionFile {
   name: string;
@@ -68,6 +93,8 @@ interface SuggestionFile {
 }
 
 interface Suggestion {
+  /** Missing on cards made before bug reports existed: those are suggestions. */
+  kind?: KindId;
   number: number;
   messageId: string;
   channelId: string;
@@ -82,11 +109,12 @@ interface Suggestion {
   down: string[];
 }
 
-let store: { next: number; items: Suggestion[] } = { next: 1, items: [] };
+/** Suggestions and bugs are numbered separately. */
+let store: { next: number; nextBug: number; items: Suggestion[] } = { next: 1, nextBug: 1, items: [] };
 
 async function load(): Promise<void> {
   try {
-    store = JSON.parse(await readFile(FILE, "utf8"));
+    store = { ...store, ...JSON.parse(await readFile(FILE, "utf8")) };
   } catch (error) {
     // Only a missing file means "no suggestions yet". A damaged one must not be overwritten.
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -106,6 +134,10 @@ function save(): Promise<void> {
   return saving;
 }
 
+const kindOf = (s: Suggestion): Kind => KINDS[s.kind ?? "suggestion"];
+/** "Suggestion #4" or "Bug #2". */
+const nameOf = (s: Suggestion) => `${kindOf(s).title} #${s.number}`;
+
 // ---------------------------------------------------------------- card
 
 function card(s: Suggestion) {
@@ -114,7 +146,7 @@ function card(s: Suggestion) {
     .setAccentColor(status.color)
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        [`### 💡 Suggestion #${s.number}`, `**By:** <@${s.authorId}>`, s.text ? `\n${s.text}` : null].filter(Boolean).join("\n"),
+        [`### ${kindOf(s).emoji} ${nameOf(s)}`, `**By:** <@${s.authorId}>`, s.text ? `\n${s.text}` : null].filter(Boolean).join("\n"),
       ))
       .setThumbnailAccessory(new ThumbnailBuilder().setURL(s.avatarUrl)));
 
@@ -132,12 +164,18 @@ function card(s: Suggestion) {
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(
       `**Status:** ${status.emoji} ${status.label}${s.reason ? `\n**Reason:** ${s.reason}` : ""}`,
-    ))
-    .addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(ID.up).setLabel(String(s.up.length)).setEmoji("👍").setStyle(ButtonStyle.Success).setDisabled(status.closed),
-      new ButtonBuilder().setCustomId(ID.down).setLabel(String(s.down.length)).setEmoji("👎").setStyle(ButtonStyle.Danger).setDisabled(status.closed),
-      new ButtonBuilder().setCustomId(ID.manage).setLabel("Manage").setEmoji("⚙️").setStyle(ButtonStyle.Secondary),
     ));
+
+  const votes = s.kind === "bug"
+    ? [new ButtonBuilder().setCustomId(ID.up).setLabel(`Me too (${s.up.length})`).setEmoji("🙋").setStyle(ButtonStyle.Primary)]
+    : [
+      new ButtonBuilder().setCustomId(ID.up).setLabel(String(s.up.length)).setEmoji("👍").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(ID.down).setLabel(String(s.down.length)).setEmoji("👎").setStyle(ButtonStyle.Danger),
+    ];
+  container.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
+    ...votes.map((button) => button.setDisabled(status.closed)),
+    new ButtonBuilder().setCustomId(ID.manage).setLabel("Manage").setEmoji("⚙️").setStyle(ButtonStyle.Secondary),
+  ));
   return { components: [container], allowedMentions: { parse: [] as [] } };
 }
 
@@ -148,16 +186,18 @@ async function hint(message: Message, text: string): Promise<void> {
   if (reply) setTimeout(() => void reply.delete().catch(() => undefined), 15_000);
 }
 
-/** Turns a message in a suggestion channel into a card. Messages elsewhere are left alone. */
+/** Turns a message in a suggestion or bug channel into a card. Messages elsewhere are left alone. */
 export async function handleSuggestionMessage(message: Message): Promise<void> {
   const { guild, channel } = message;
   if (!guild || message.system || !("send" in channel)) return;
-  if (!CHANNELS.some((name) => findChannel(guild, name)?.id === message.channelId)) return;
+  const kind = (Object.keys(KINDS) as KindId[])
+    .find((id) => KINDS[id].channels.some((name) => findChannel(guild, name)?.id === message.channelId));
+  if (!kind) return;
 
   const text = message.content.trim();
   if (!text && !message.attachments.size) return; // stickers, polls and forwards
   if (text.length > MAX_TEXT) {
-    await hint(message, `That’s too long for a suggestion card. Please keep it under ${MAX_TEXT} characters.`);
+    await hint(message, `That’s too long for one card. Please keep it under ${MAX_TEXT} characters.`);
     return;
   }
 
@@ -170,7 +210,8 @@ export async function handleSuggestionMessage(message: Message): Promise<void> {
     spoiler: a.spoiler,
   }));
   const s: Suggestion = {
-    number: store.next++,
+    kind,
+    number: kind === "bug" ? store.nextBug++ : store.next++,
     messageId: "",
     channelId: channel.id,
     guildId: guild.id,
@@ -193,7 +234,7 @@ export async function handleSuggestionMessage(message: Message): Promise<void> {
     });
   } catch (error) {
     console.error("Posting a suggestion failed:", error);
-    await hint(message, "I couldn’t turn this into a suggestion. If you attached a big file, try without it.");
+    await hint(message, `I couldn’t turn this into a ${KINDS[kind].noun}. If you attached a big file, try without it.`);
     return;
   }
   s.messageId = posted.id;
@@ -211,7 +252,7 @@ export async function handleSuggestionMessage(message: Message): Promise<void> {
     skipDeleteLog.delete(message.id);
     console.error("Could not delete the original suggestion message:", error.message);
   });
-  await posted.startThread({ name: clip(`#${s.number} ${text.replace(/\s+/g, " ") || "Suggestion"}`, 90) })
+  await posted.startThread({ name: clip(`#${s.number} ${text.replace(/\s+/g, " ") || KINDS[kind].title}`, 90) })
     .catch((error) => console.error("Could not open a suggestion thread:", error.message));
 }
 
@@ -223,7 +264,7 @@ function isStaff(member: GuildMember): boolean {
 }
 
 const find = (messageId: string) => store.items.find((s) => s.messageId === messageId);
-const GONE = "I couldn’t find that suggestion. It may have been deleted.";
+const GONE = "I couldn’t find that card. It may have been deleted.";
 
 export async function handleSuggestionButton(interaction: ButtonInteraction): Promise<void> {
   if (!interaction.inCachedGuild()) return;
@@ -243,7 +284,7 @@ export async function handleSuggestionButton(interaction: ButtonInteraction): Pr
     if (channel?.isTextBased()) await channel.messages.delete(s.messageId);
     store.items = store.items.filter((item) => item !== s);
     await save();
-    await interaction.editReply({ content: `Deleted suggestion #${s.number}.`, components: [] });
+    await interaction.editReply({ content: `Deleted ${nameOf(s)}.`, components: [] });
     return;
   }
 
@@ -255,7 +296,7 @@ export async function handleSuggestionButton(interaction: ButtonInteraction): Pr
 
   if (id === ID.up || id === ID.down) {
     if (STATUSES[s.status].closed) {
-      await interaction.reply({ content: "Voting on this suggestion is closed.", ephemeral: true });
+      await interaction.reply({ content: `This ${kindOf(s).noun} is closed.`, ephemeral: true });
       return;
     }
     // One vote each: pressing the same button again removes it, the other one switches it.
@@ -272,18 +313,18 @@ export async function handleSuggestionButton(interaction: ButtonInteraction): Pr
   if (id === ID.manage) {
     const staff = isStaff(interaction.member);
     if (!staff && s.authorId !== userId) {
-      await interaction.reply({ content: "Only staff or the person who suggested this can manage it.", ephemeral: true });
+      await interaction.reply({ content: "Only staff or the person who posted this can manage it.", ephemeral: true });
       return;
     }
     const remove = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(`${ID.remove}${s.messageId}`).setLabel("Delete suggestion").setEmoji("🗑️").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`${ID.remove}${s.messageId}`).setLabel(`Delete ${kindOf(s).noun}`).setEmoji("🗑️").setStyle(ButtonStyle.Danger),
     );
     const menu = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
       new StringSelectMenuBuilder().setCustomId(`${ID.status}${s.messageId}`).setPlaceholder("Change the status").addOptions(
-        Object.entries(STATUSES).map(([value, { label, emoji }]) => ({ value, label, emoji })),
+        kindOf(s).statuses.map((value) => ({ value, label: STATUSES[value].label, emoji: STATUSES[value].emoji })),
       ),
     );
-    await interaction.reply({ content: `Suggestion #${s.number}`, components: staff ? [menu, remove] : [remove], ephemeral: true });
+    await interaction.reply({ content: nameOf(s), components: staff ? [menu, remove] : [remove], ephemeral: true });
   }
 }
 
@@ -323,10 +364,10 @@ export async function handleSuggestionModal(interaction: ModalSubmitInteraction)
   let note = "";
   if (changed) {
     const dmed = await interaction.client.users.send(s.authorId, {
-      content: `${emoji} Your suggestion **#${s.number}** in **${interaction.guild.name}** is now **${label}**.${s.reason ? `\n**Reason:** ${s.reason}` : ""}\n${message.url}`,
+      content: `${emoji} Your ${kindOf(s).noun} **#${s.number}** in **${interaction.guild.name}** is now **${label}**.${s.reason ? `\n**Reason:** ${s.reason}` : ""}\n${message.url}`,
       allowedMentions: { parse: [] },
     }).then(() => true).catch(() => false);
     note = dmed ? " The author was told by DM." : " I couldn’t DM the author.";
   }
-  await interaction.editReply(`Suggestion #${s.number} is now ${emoji} ${label}.${note}`);
+  await interaction.editReply(`${nameOf(s)} is now ${emoji} ${label}.${note}`);
 }
